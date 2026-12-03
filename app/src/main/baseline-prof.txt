@@ -1,0 +1,10 @@
+# Startup + hot paths for this app; library profiles (Compose, Haze) are merged automatically.
+HSPLcom/crosshair/app/MainActivity;->**(**)**
+HSPLcom/crosshair/app/SettingsStore;->**(**)**
+HSPLcom/crosshair/app/SettingsRepository;->**(**)**
+HSPLcom/crosshair/app/CrosshairSettings;->**(**)**
+HSPLcom/crosshair/app/CrosshairRenderer;->**(**)**
+HSPLcom/crosshair/app/CrosshairView;->**(**)**
+HSPLcom/crosshair/app/OverlayService;->**(**)**
+HSPLcom/crosshair/app/ui/CrosshairAppKt**;->**(**)**
+Lcom/crosshair/app/**;

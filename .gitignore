@@ -1,0 +1,16 @@
+# Gradle / build
+build/
+.gradle/
+.kotlin/
+local.properties
+
+# IDE
+*.iml
+.idea/
+.DS_Store
+
+# Outputs and signing
+*.apk
+*.aab
+*.jks
+*.keystore
