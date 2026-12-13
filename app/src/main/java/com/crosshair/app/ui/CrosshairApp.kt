@@ -68,6 +68,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -110,12 +112,12 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -179,6 +181,10 @@ private fun Modifier.purpleGlow(radius: Float): Modifier = this.then(
     },
 )
 
+private const val TWO_PI = (2 * Math.PI).toFloat()
+private const val DRIFT_PERIOD_MS = 30_000f
+private const val DRIFT_STEP_MS = 25L // plus the wait for the next vsync: ~30 steps/s
+
 private val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 private val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 
@@ -194,46 +200,50 @@ private fun Modifier.backdrop(tint: Color = Color.White.copy(alpha = 0.06f)): Mo
 }
 
 /** Fades the left/right edges of horizontally scrolling content. */
-private fun Modifier.fadeEdges(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-    drawContent()
+private fun Modifier.fadeEdges(): Modifier = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithCache {
     val f = (16f * density / size.width).coerceIn(0f, 0.5f)
-    drawRect(
-        Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent),
-        blendMode = BlendMode.DstIn,
-    )
+    val fade = Brush.horizontalGradient(0f to Color.Transparent, f to Color.Black, 1f - f to Color.Black, 1f to Color.Transparent)
+    onDrawWithContent {
+        drawContent()
+        drawRect(fade, blendMode = BlendMode.DstIn)
+    }
 }
 
-/** Inner shadow on the bottom-right, 1dp diagonal border (white 60% → 5%) and a top highlight line. */
-private fun Modifier.glassRim(radius: Float, edge: Brush? = null, innerShadow: Boolean = true): Modifier = drawWithContent {
-    drawContent()
+/**
+ * Inner shadow on the bottom-right, 1dp diagonal border (white 60% → 5%) and a top highlight line.
+ * Redrawn whenever the backdrop blur behind it changes, so brushes and strokes are cached per size.
+ */
+private fun Modifier.glassRim(radius: Float, edge: Brush? = null, innerShadow: Boolean = true): Modifier = drawWithCache {
     val r = radius * density
     val sw = 1f * density
-    if (innerShadow) {
-        val shade = Brush.linearGradient(
-            0.55f to Color.Transparent, 1f to Color.Black,
-            start = Offset.Zero, end = Offset(size.width, size.height),
+    val corner = CornerRadius(r)
+    val end = Offset(size.width, size.height)
+    val shade = Brush.linearGradient(0.55f to Color.Transparent, 1f to Color.Black, start = Offset.Zero, end = end)
+    val shadeStrokes = if (innerShadow) listOf(14f, 9f, 5f).map { Stroke(it * density) } else emptyList()
+    val rim = edge ?: Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.60f), 0.45f to Color.White.copy(alpha = 0.12f), 1f to Color.White.copy(alpha = 0.04f),
+        start = Offset.Zero, end = end,
+    )
+    val rimStroke = Stroke(sw)
+    val highlight = Color.White.copy(alpha = 0.30f)
+    onDrawWithContent {
+        drawContent()
+        shadeStrokes.forEach { drawRoundRect(shade, cornerRadius = corner, style = it, alpha = 0.14f) }
+        drawRoundRect(
+            rim,
+            topLeft = Offset(sw / 2, sw / 2),
+            size = Size(size.width - sw, size.height - sw),
+            cornerRadius = corner,
+            style = rimStroke,
         )
-        listOf(14f, 9f, 5f).forEach { w ->
-            drawRoundRect(shade, cornerRadius = CornerRadius(r), style = Stroke(w * density), alpha = 0.14f)
-        }
+        drawLine(highlight, Offset(r, sw * 1.5f), Offset(size.width - r, sw * 1.5f), strokeWidth = sw)
     }
-    drawRoundRect(
-        edge ?: Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.60f), 0.45f to Color.White.copy(alpha = 0.12f), 1f to Color.White.copy(alpha = 0.04f),
-            start = Offset.Zero, end = Offset(size.width, size.height),
-        ),
-        topLeft = Offset(sw / 2, sw / 2),
-        size = Size(size.width - sw, size.height - sw),
-        cornerRadius = CornerRadius(r),
-        style = Stroke(sw),
-    )
-    drawLine(
-        Color.White.copy(alpha = 0.30f),
-        Offset(r, sw * 1.5f), Offset(size.width - r, sw * 1.5f), strokeWidth = sw,
-    )
 }
 
-/** Glass card: soft 24dp shadow, backdrop blur (white 8% tint), gradient rim and top highlight. */
+/**
+ * Glass card: soft 24dp shadow, backdrop blur (white 8% tint), gradient rim and top highlight.
+ * The trailing layer keeps the card's content from being re-recorded each time the blur behind it updates.
+ */
 @Composable
 private fun Modifier.glass(radius: Float = 20f): Modifier {
     val shape = RoundedCornerShape(radius.dp)
@@ -241,6 +251,7 @@ private fun Modifier.glass(radius: Float = 20f): Modifier {
         .clip(shape)
         .backdrop()
         .glassRim(radius)
+        .graphicsLayer()
 }
 
 /**
@@ -250,16 +261,21 @@ private fun Modifier.glass(radius: Float = 20f): Modifier {
 @Composable
 private fun OrbBackground(haze: HazeState, content: @Composable () -> Unit) {
     // Drift runs only while the screen is STARTED (stops in onStop, e.g. app backgrounded with the overlay on).
-    // The phase is read only in draw lambdas, so frames redraw without recomposing.
-    val phase = remember { androidx.compose.animation.core.Animatable(0f) }
+    // The phase is read only in draw lambdas, so frames redraw without recomposing. Every step re-blurs the
+    // background and all glass cards, so step at ~30fps rather than every vsync; the drift is too slow to tell.
+    val phase = remember { mutableFloatStateOf(0f) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            val full = (2 * Math.PI).toFloat()
+            // Stay static when the user has turned system animations off.
+            if (!android.animation.ValueAnimator.areAnimatorsEnabled()) return@repeatOnLifecycle
+            var last = withFrameMillis { it }
             while (true) {
-                val left = ((full - phase.value) / full * 30_000).toInt().coerceAtLeast(1)
-                phase.animateTo(full, tween(left, easing = LinearEasing))
-                phase.snapTo(0f)
+                delay(DRIFT_STEP_MS)
+                withFrameMillis { now -> // write at frame start so the redraw gets a full frame budget
+                    phase.floatValue = (phase.floatValue + (now - last) * TWO_PI / DRIFT_PERIOD_MS) % TWO_PI
+                    last = now
+                }
             }
         }
     }
@@ -277,7 +293,7 @@ private fun OrbBackground(haze: HazeState, content: @Composable () -> Unit) {
                     }
                     .then(if (supportsBlur) Modifier.blur(60.dp, BlurredEdgeTreatment.Unbounded) else Modifier),
             ) {
-                val t = phase.value
+                val t = phase.floatValue
                 val d = density
                 val e = bleed.toPx()
                 val vw = size.width - 2 * e
@@ -300,7 +316,7 @@ private fun OrbBackground(haze: HazeState, content: @Composable () -> Unit) {
             }
             // Sharp shapes that sit partly under the cards.
             Canvas(Modifier.fillMaxSize()) {
-                val t = phase.value
+                val t = phase.floatValue
                 val d = density
                 val w = size.width
                 val h = size.height
@@ -732,8 +748,9 @@ private fun Preview(s: CrosshairSettings, modifier: Modifier) {
             .clip(shape)
             .glassRim(20f, innerShadow = false),
     ) {
+        // The scene is static: its own layer means slider drags only re-record the crosshair.
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) { gameScene() }
         Canvas(Modifier.fillMaxSize()) {
-            gameScene()
             // Shown 1.6x larger than on screen so details are visible.
             scale(1.6f) {
                 drawIntoCanvas {

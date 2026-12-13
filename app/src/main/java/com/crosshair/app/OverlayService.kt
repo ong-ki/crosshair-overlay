@@ -138,10 +138,12 @@ class OverlayService : Service() {
     private fun applyCurrent(s: CrosshairSettings) {
         val cv = view ?: return
         val lp = params ?: return
-        val before = intArrayOf(lp.width, lp.height, lp.x, lp.y)
-        val beforeAlpha = lp.alpha
+        val w = lp.width
+        val x = lp.x
+        val y = lp.y
+        val alpha = lp.alpha
         apply(lp, cv, s)
-        if (!before.contentEquals(intArrayOf(lp.width, lp.height, lp.x, lp.y)) || beforeAlpha != lp.alpha) {
+        if (w != lp.width || x != lp.x || y != lp.y || alpha != lp.alpha) { // always square, so width covers height
             wm.updateViewLayout(cv, lp)
         }
     }
