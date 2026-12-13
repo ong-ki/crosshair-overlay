@@ -57,6 +57,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -95,7 +96,9 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -691,16 +694,17 @@ private fun GlassPill(text: String, color: Color, onClick: () -> Unit) {
 /** Size, thickness, opacity, clarity. */
 @Composable
 private fun ShapeSettings(s: CrosshairSettings, onChange: (CrosshairSettings) -> Unit) {
-    SliderRow("Size", "${s.size.roundToInt()}dp", s.size, CrosshairSettings.SIZE_MIN..CrosshairSettings.SIZE_MAX) {
+    val labelWidth = sliderLabelWidth()
+    SliderRow("Size", labelWidth, "${s.size.roundToInt()}dp", s.size, CrosshairSettings.SIZE_MIN..CrosshairSettings.SIZE_MAX) {
         onChange(s.copy(size = it))
     }
-    SliderRow("Thickness", "%.1f".format(s.thickness), s.thickness, CrosshairSettings.THICK_MIN..CrosshairSettings.THICK_MAX) {
+    SliderRow("Thickness", labelWidth, "%.1f".format(s.thickness), s.thickness, CrosshairSettings.THICK_MIN..CrosshairSettings.THICK_MAX) {
         onChange(s.copy(thickness = (it * 2).roundToInt() / 2f))
     }
-    SliderRow("Opacity", "${(s.opacity * 100).roundToInt()}%", s.opacity, CrosshairSettings.OPACITY_MIN..1f) {
+    SliderRow("Opacity", labelWidth, "${(s.opacity * 100).roundToInt()}%", s.opacity, CrosshairSettings.OPACITY_MIN..1f) {
         onChange(s.copy(opacity = it))
     }
-    SliderRow("Clarity", "${(s.glassClarity * 100).roundToInt()}%", s.glassClarity, 0f..1f) {
+    SliderRow("Clarity", labelWidth, "${(s.glassClarity * 100).roundToInt()}%", s.glassClarity, 0f..1f) {
         onChange(s.copy(glassClarity = it))
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && s.opacity > CrosshairSettings.MAX_PASS_THROUGH_ALPHA) {
@@ -813,10 +817,25 @@ private fun PresetsRow(s: CrosshairSettings, onChange: (CrosshairSettings) -> Un
     }
 }
 
+private val SliderLabelSize = 14.sp
+
+/** Shared label column: 84dp, or wider when a large system font needs it, so labels never clip and sliders stay aligned. */
+@Composable
+private fun sliderLabelWidth(): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = LocalTextStyle.current.copy(fontSize = SliderLabelSize)
+    return remember(measurer, density, style) {
+        val widest = listOf("Size", "Thickness", "Opacity", "Clarity").maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }
+        maxOf(84.dp, with(density) { widest.toDp() } + 8.dp)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SliderRow(
     label: String,
+    labelWidth: Dp,
     value: String,
     v: Float,
     range: ClosedFloatingPointRange<Float>,
@@ -824,7 +843,7 @@ private fun SliderRow(
 ) {
     val span = (range.endInclusive - range.start).takeIf { it != 0f } ?: 1f
     Row(Modifier.fillMaxWidth().height(SliderH), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontSize = 14.sp, maxLines = 1, softWrap = false, modifier = Modifier.width(84.dp))
+        Text(label, color = Color.White, fontSize = SliderLabelSize, maxLines = 1, softWrap = false, modifier = Modifier.width(labelWidth))
         Slider(
             value = v.coerceIn(range),
             onValueChange = onChange,
