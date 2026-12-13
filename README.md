@@ -17,7 +17,8 @@ An Android app that draws a customizable crosshair on top of other apps (e.g. ga
 | <img src="docs/screenshots/main.png" width="240" alt="Main screen with preview, presets and styles while the overlay is active"> | <img src="docs/screenshots/sliders.png" width="240" alt="Size, thickness, opacity and clarity sliders"> | <img src="docs/screenshots/picker.png" width="240" alt="Custom color picker with hue, saturation and brightness"> |
 
 ## Updating from v1.0
-v1.1 is signed with a new key, so Android will not install it over v1.0. Uninstall v1.0 first, then install v1.1.
+Releases from v1.1 onward are signed with a new key, so Android will not install them over v1.0. Uninstall v1.0 first,
+then install the latest release. Updating from v1.1 or later works normally.
 Uninstalling removes your saved settings and presets.
 
 ## Build
