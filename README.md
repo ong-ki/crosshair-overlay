@@ -1,6 +1,8 @@
-# Crosshair Overlay
-
-An Android app that draws a customizable crosshair on top of other apps (e.g. games).
+<div align="center">
+  <img src="docs/icon.png" width="128" alt="Crosshair Overlay app icon">
+  <h1>Crosshair Overlay</h1>
+  <p>An Android app that draws a customizable crosshair on top of other apps (e.g. games).</p>
+</div>
 
 ## Features
 - Styles: Dot, Plus, Plus gap, Circle, Circle + dot, Glass donut
