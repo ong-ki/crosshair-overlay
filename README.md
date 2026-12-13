@@ -40,3 +40,6 @@ for Crosshair in system settings. Notification permission (Android 13+) is optio
 ongoing "Crosshair is on" notification with a Stop action.
 
 On Android 12+ the overlay opacity is capped at 80% so touches still pass through to the app underneath.
+
+## License
+Released under the [MIT License](LICENSE).
